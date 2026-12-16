@@ -1,0 +1,56 @@
+# One job per file list in filelists/. Works at FNAL LPC and CERN LXPLUS.
+#
+#   mkdir -p results logs
+#   voms-proxy-init -voms cms -valid 192:00 -out ~/x509up
+#
+# LXPLUS (the defaults below):
+#   condor_submit submit.sub
+#
+# LPC:
+#   condor_submit REDIRECTOR=root://cmsxrootd-site.fnal.gov/ submit.sub
+#
+# If proxy file != ~/x509up
+#   condor_submit PROXY_FILE=<path-to-proxy> submit.sub
+#
+# One list only: add LISTS=filelists/Signal_M-3000.txt before submit.sub
+
+# Defaults, used only for values not given on the command line.
+if ! defined REDIRECTOR
+  REDIRECTOR = root://cms-xrd-global.cern.ch/
+endif
+# Full path of the grid proxy. Not in /tmp: HTCondor may not see it.
+if ! defined PROXY_FILE
+  PROXY_FILE = $ENV(HOME)/x509up
+endif
+if ! defined LISTS
+  LISTS = filelists/*.txt
+endif
+
+OUT         = sample_validation_plots_$Fn(LIST)
+
+universe    = vanilla
+executable  = run_condor.sh
+# $Fn(LIST) is the list's name without folder or .txt, e.g. Signal_M-1000
+arguments   = $Fn(LIST) $(REDIRECTOR) $(PROXY_FILE)
+
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_input_files    = sample_validation_plots.py, check_files.py, $(LIST), $(PROXY_FILE)
+
+# transfer_output_files is left out on purpose: run_condor.sh leaves only the
+# results in the start folder, and a failed job then still returns its logs
+# instead of being held for a missing file.
+transfer_output_remaps  = "$(OUT).pdf=results/$(OUT).pdf; $(OUT)_hists.root=results/$(OUT)_hists.root; $(OUT)_skipped.txt=results/$(OUT)_skipped.txt"
+
+output      = logs/$Fn(LIST).$(ClusterId).out
+error       = logs/$Fn(LIST).$(ClusterId).err
+log         = logs/$Fn(LIST).$(ClusterId).log
+
+request_cpus   = 1
+request_memory = 3000MB
+# Time limit at CERN (workday = 8 h, tomorrow = 1 day); no effect elsewhere
++JobFlavour    = "workday"
+
+# To run a hand-picked set, put the paths in a file, one per line, and use:
+#   queue LIST from some_lists.txt
+queue LIST matching files $(LISTS)
